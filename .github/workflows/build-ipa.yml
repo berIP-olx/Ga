@@ -1,0 +1,47 @@
+name: Build dylib
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-13
+    timeout-minutes: 8
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack & prepare
+        run: |
+          set -e
+          ZIP=$(find . -maxdepth 2 -name '*.zip' | head -1 || true)
+          if [ -n "$ZIP" ]; then
+            unzip -qo "$ZIP" -d _ex
+            [ -d _ex/ff-cheat-ipa ] && cp -a _ex/ff-cheat-ipa/. . || true
+          fi
+          test -f build_dylib.sh
+          test -f Tweak/FFCheat.mm
+          chmod +x build_dylib.sh
+
+      - name: Build dylib
+        run: |
+          set -e
+          ./build_dylib.sh dist/FFCheat.dylib
+
+      - name: Pack artifacts
+        run: |
+          set -e
+          mkdir -p dist
+          cp -f inject_into_ipa.sh FFCheat.plist README.md dist/ 2>/dev/null || true
+          (cd dist && zip -qr ../FFCheat-IPA-artifacts.zip .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FFCheat-IPA
+          path: |
+            dist/FFCheat.dylib
+            dist/**
+            FFCheat-IPA-artifacts.zip
+          if-no-files-found: error
